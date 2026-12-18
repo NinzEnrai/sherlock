@@ -1,0 +1,54 @@
+# OSINT suite (fork extensions)
+
+The `osint_suite` package lives alongside `sherlock_project` in this fork. It
+adds public-source providers without changing the username engine.
+
+## Install / run from a checkout
+
+```bash
+# from the repository root, using an environment with Sherlock's deps
+python -m osint_suite email alice@example.com --json
+python -m osint_suite image ./photo.jpg --json
+python -m osint_suite username --site GitHub octocat   # forwards to Sherlock
+```
+
+After installing the package (`pip install -e .`), the console script is
+`osint`.
+
+## `osint email`
+
+Safe public-source pivot:
+
+- syntax validation and DNS resolution;
+- Gravatar lookup using the MD5 hash only (the raw address is not sent);
+- optional Have I Been Pwned breach **names** when `HIBP_API_KEY` is set
+  (`--hibp-key-env` changes the environment variable name);
+- addresses are masked in reports by default (`--no-redact` opts out).
+
+The provider never requests or stores breach passwords, hashes, stealer logs,
+session cookies, or "sign up to unmask" data. HIBP is only called over HTTPS
+with the API key from the environment; the key is never printed or stored.
+
+## `osint image`
+
+Local-first evidence pack:
+
+- SHA-256 and size;
+- EXIF metadata and embedded GPS when Pillow can read it;
+- local OCR through the `tesseract` binary when installed;
+- manual reverse-image-search links (no automatic upload — `external_upload` is
+  always `false`);
+- optional future vision providers are deliberately outside the default path.
+
+## `osint username`
+
+Forwards arguments to `python -m sherlock_project`, so the fork's new flags
+(`--output-json`, `--progress-json`, `--workers`, `--request-delay`) work with
+the same command.
+
+## Design rules
+
+- Providers return the shared `Finding`/`RunResult` schema from
+  `osint_suite.findings`.
+- No credentials, tokens, or API keys go into findings, logs, or reports.
+- Anything requiring an external upload or a paid API is opt-in and explicit.

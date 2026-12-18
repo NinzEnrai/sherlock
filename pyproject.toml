@@ -20,7 +20,7 @@ maintainers = [
     "Sondre Karlsen Dyrnes <sondre@villdyr.no>"
 ]
 readme = "docs/pyproject/README.md"
-packages = [ { include = "sherlock_project"} ]
+packages = [ { include = "sherlock_project"}, { include = "osint_suite"} ]
 keywords = [ "osint", "reconnaissance", "information gathering" ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -66,3 +66,4 @@ defusedxml = "^0.7.1"
 
 [tool.poetry.scripts]
 sherlock = 'sherlock_project.sherlock:main'
+osint = 'osint_suite.cli:main'
