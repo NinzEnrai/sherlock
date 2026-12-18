@@ -2,6 +2,8 @@
 venv/
 bin/
 lib/
+!dsh/lib/
+!dsh/lib/**
 pyvenv.cfg
 poetry.lock
 

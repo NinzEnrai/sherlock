@@ -170,8 +170,11 @@ def run(
                 findings.extend(more)
                 checks["gravatar"] = check
             except requests.RequestException as error:
-                errors.append({"source": "gravatar", "message": str(error)})
-                checks["gravatar"] = {"source": "gravatar", "error": str(error)}
+                message = str(error)
+                if redact:
+                    message = message.replace(address, target)
+                errors.append({"source": "gravatar", "message": message})
+                checks["gravatar"] = {"source": "gravatar", "error": message}
         else:
             checks["gravatar"] = {"source": "gravatar", "skipped": "disabled"}
 
@@ -188,8 +191,11 @@ def run(
                 findings.extend(more)
                 checks["hibp"] = check
             except requests.RequestException as error:
-                errors.append({"source": "hibp", "message": str(error)})
-                checks["hibp"] = {"source": "hibp", "error": str(error)}
+                message = str(error)
+                if redact:
+                    message = message.replace(address, target)
+                errors.append({"source": "hibp", "message": message})
+                checks["hibp"] = {"source": "hibp", "error": message}
         else:
             checks["hibp"] = {"source": "hibp", "skipped": "no_api_key"}
     finally:

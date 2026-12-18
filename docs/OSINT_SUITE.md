@@ -16,6 +16,11 @@ python -m osint_suite username --site GitHub octocat   # forwards to Sherlock
 After installing the package (`pip install -e .`), the console script is
 `osint`.
 
+Pass `--save` to any provider command to write the JSON result under
+`~/.local/share/osint-suite/runs/<timestamp>-<provider>-<id>/result.json`
+(override the directory with `OSINT_SUITE_RUNS_DIR`). `--json` keeps stdout
+machine-readable; the saved-path note goes to stderr.
+
 ## `osint email`
 
 Safe public-source pivot:
@@ -69,6 +74,15 @@ terms and rate limits); it is not wired into automatic tracking.
 - No credentials, tokens, or API keys go into findings, logs, or reports.
 - Anything requiring an external upload or a paid API is opt-in and explicit.
 
+## What this does not do
+
+- No breach passwords, hashes, stealer logs, session cookies, or
+  "sign up to unmask" lookups.
+- No login, paywall, or CAPTCHA bypass.
+- No automatic image upload to reverse-search or vision services.
+- No live aircraft tracking; the flight command is a single observation
+  geometry estimate only.
+
 ## DSH plugin
 
 The `dsh/` directory in this repository is the DeepSeek Harness bundle
@@ -76,4 +90,5 @@ The `dsh/` directory in this repository is the DeepSeek Harness bundle
 adds the agent tools `sherlock_scan`, `sherlock_run`, `osint_email`,
 `osint_image`, and `osint_flight`. It calls this repository's `osint_suite`
 CLI for the extra providers and the installed Sherlock binary for username
-scans.
+scans. The sidebar page exposes **Username**, **Email**, and **Image** tabs;
+the flight solver remains an agent tool only while it is experimental.

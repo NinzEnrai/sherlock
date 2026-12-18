@@ -4,10 +4,13 @@ import json
 import socket
 
 import pytest
+import requests
 
 from osint_suite.findings import mask_email
+from osint_suite.findings import Finding, RunResult
 from osint_suite.providers import email as email_provider
 from osint_suite.providers import image as image_provider
+from osint_suite.store import save_run
 
 
 class FakeResponse:
@@ -82,6 +85,27 @@ def test_email_provider_handles_404_and_missing_key():
     assert payload["meta"]["checks"]["hibp"]["found"] is False
 
 
+def test_email_provider_redacts_errors_when_redacted():
+    class RaisingSession:
+        def get(self, url, **kwargs):
+            raise requests.RequestException(f"request failed for {url}")
+
+        def close(self):
+            pass
+
+    result = email_provider.run(
+        "alice@example.com",
+        session=RaisingSession(),
+        dns=False,
+        hibp_api_key="k",
+        redact=True,
+    )
+    payload = result.to_dict()
+    dumped = json.dumps(payload)
+    assert "alice@example.com" not in dumped
+    assert len(payload["errors"]) == 2
+
+
 def test_image_provider_local_evidence_without_upload(tmp_path, monkeypatch):
     pytest.importorskip("PIL")
     from PIL import Image
@@ -109,3 +133,18 @@ def test_image_gps_conversion_handles_refs():
 def test_image_provider_rejects_missing_file(tmp_path):
     with pytest.raises(image_provider.ImageInputError):
         image_provider.run(str(tmp_path / "missing.png"))
+
+
+def test_save_run_writes_atomic_result_json(tmp_path):
+    result = RunResult(
+        provider="email",
+        target="a***@example.com",
+        findings=[Finding(provider="email", target="a***@example.com", kind="email", source="test", claim="test finding")],
+        meta={"public_sources_only": True},
+    )
+    run_dir = save_run(result, tmp_path)
+    data = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
+    assert data["provider"] == "email"
+    assert data["target"] == "a***@example.com"
+    assert data["findings"][0]["claim"] == "test finding"
+    assert not (run_dir / "result.json.tmp").exists()

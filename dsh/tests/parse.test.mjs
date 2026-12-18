@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { buildSherlockArgs, countStatuses, normalizeStatus, parseCsv, parseSherlockCsv } from '../lib/engine.js'
+import { buildSherlockArgs, countStatuses, normalizeStatus, parseCsv, parseSherlockCsv, parseSherlockJson } from '../lib/engine.js'
 import { loadSitePack } from '../lib/site-pack.js'
 import { validateRunId, validateRunRequest } from '../lib/validate.js'
 import { normalizeConfig } from '../lib/config.js'
@@ -65,10 +65,29 @@ test('argv builder uses allow-listed flags and exact site names', () => {
   })
   assert.deepEqual(args, [
     '--json', '/data/site-pack.json',
-    '--ignore-exclusions', '--print-all', '--csv', '--no-color',
+    '--ignore-exclusions', '--print-all', '--csv', '--output-json', '--no-color',
     '--folderoutput', '/runs/id/raw', '--timeout', '15',
     '--site', 'GitHub', 'octocat',
   ])
+})
+
+test('fork JSON report parser normalizes rows like the CSV parser', () => {
+  const rows = parseSherlockJson(JSON.stringify({
+    username: 'octocat',
+    site_count: 2,
+    counts: { claimed: 1, available: 1 },
+    results: [
+      { username: 'octocat', site: 'GitHub', url_main: 'https://github.com/', url: 'https://github.com/octocat', status: 'Claimed', http_status: 200, response_time_s: 0.12, context: null },
+      { username: 'octocat', site: 'GitLab', url_main: 'https://gitlab.com/', url: 'https://gitlab.com/octocat', status: 'Available', http_status: 404, response_time_s: null, context: null },
+    ],
+  }))
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0].status, 'claimed')
+  assert.equal(rows[0].httpStatus, 200)
+  assert.equal(rows[0].responseTimeSec, 0.12)
+  assert.equal(rows[1].status, 'available')
+  assert.equal(rows[1].responseTimeSec, null)
+  assert.equal(rows[1].urlMain, 'https://gitlab.com/')
 })
 
 test('username validation blocks traversal, option injection, and missing consent', () => {

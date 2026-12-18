@@ -32,6 +32,9 @@ window.__ModuleLoader__.load({
       'page.refreshStatus': 'Refresh status',
       'page.nsfwConfig': 'NSFW config enabled',
       'page.packHash': 'pack {hash}',
+      'tab.username': 'Username',
+      'tab.email': 'Email',
+      'tab.image': 'Image',
       'form.title': 'New scan',
       'form.usernames': 'Usernames',
       'form.usernames.placeholder': 'octocat, janedoe',
@@ -118,6 +121,31 @@ window.__ModuleLoader__.load({
       'notice.packMissing': 'Site pack unavailable: {error}',
       'notice.engineMissing': 'Engine unavailable: {error}',
       'footer': 'Pinned Sherlock {version} · {sites} sites · results are leads, not identity proof.',
+      'email.title': 'Email pivot',
+      'email.subtitle': 'Safe public-source checks: DNS, Gravatar hash lookup, and optional HIBP breach names when configured. No passwords, hashes, stealer logs, or login-bypass data.',
+      'email.address': 'Email address',
+      'email.addressPlaceholder': 'alice@example.com',
+      'email.gravatar': 'Check Gravatar (hash only; raw address not sent)',
+      'email.dns': 'Resolve the domain in DNS',
+      'email.run': 'Run email pivot',
+      'email.running': 'Checking…',
+      'image.title': 'Image evidence',
+      'image.subtitle': 'Local-only evidence pack: SHA-256, EXIF/GPS, local OCR, and manual reverse-search links. The image is never uploaded automatically.',
+      'image.path': 'Image path on this machine',
+      'image.pathPlaceholder': '/root/OSINT/cases/photo.jpg',
+      'image.ocr': 'Run local Tesseract OCR',
+      'image.run': 'Analyze image',
+      'image.running': 'Analyzing…',
+      'suite.emptyTitle': 'No result yet',
+      'suite.emptyText': 'Submit the form to run this provider.',
+      'suite.findings': 'Findings',
+      'suite.noFindings': 'No findings.',
+      'suite.errors': 'Errors',
+      'suite.checks': 'Source checks',
+      'suite.externalUpload': 'External uploads are disabled for this provider.',
+      'suite.manualFollowups': 'Manual follow-ups (review before sharing the image)',
+      'suite.resultHead': '{provider} · {target}',
+      'suite.timeout': 'Timeout (s)',
     }
 
     const CSS = `
@@ -452,6 +480,63 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-tertiary);
   font-size: 11.5px;
 }
+.sherlock-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 clamp(16px, 3vw, 28px);
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.sherlock-tab {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sherlock-tab:hover { color: var(--dsw-alias-label-primary); }
+.sherlock-tab.is-active { color: var(--dsw-alias-label-primary); border-bottom-color: var(--dsw-alias-brand-primary); }
+.sherlock-suite {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 20px 28px;
+  overflow: auto;
+}
+.sherlock-suiteInner {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 860px;
+  margin: 0 auto;
+}
+.sherlock-suiteTitle { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; }
+.sherlock-suiteSubtitle { margin: 4px 0 0; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 19px; }
+.sherlock-suiteForm { display: flex; flex-direction: column; gap: 2px; }
+.sherlock-finding {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+.sherlock-findingHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.sherlock-findingSource { font-size: 12.5px; font-weight: 600; }
+.sherlock-findingClaim { color: var(--dsw-alias-label-secondary); font-size: 12.5px; line-height: 18px; }
+.sherlock-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+}
 @media (max-width: 1080px) {
   .sherlock-body { grid-template-columns: 1fr; }
   .sherlock-rail { border-right: 0; border-bottom: 0.5px solid var(--dsw-alias-border-l1); max-height: 360px; }
@@ -570,6 +655,206 @@ window.__ModuleLoader__.load({
       h('path', { d: 'M7.2 14.7c.6-1.9 2-2.8 3.8-2.8s3.2.9 3.8 2.8', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' }))
     }
 
+    function SuiteResult({ result }) {
+      const t = (...args) => (typeof translate === 'function' ? translate(...args) : String(args[0]))
+      const payload = result || {}
+      const findings = Array.isArray(payload.findings) ? payload.findings : []
+      const errors = Array.isArray(payload.errors) ? payload.errors : []
+      const checks = payload.meta && payload.meta.checks && typeof payload.meta.checks === 'object'
+        ? Object.entries(payload.meta.checks)
+        : []
+      const followups = payload.meta && Array.isArray(payload.meta.manual_followups) ? payload.meta.manual_followups : []
+      const checkText = checks.map(([name, check]) => {
+        if (!check || typeof check !== 'object') return name
+        const state = check.skipped || check.error || (check.status_code !== undefined
+          ? 'HTTP ' + check.status_code
+          : (check.resolved !== undefined ? String(check.resolved) : 'ok'))
+        return name + '=' + state
+      }).join(' · ')
+      return h('section', { className: 'sherlock-panel' },
+        h('div', { className: 'sherlock-panelHead' },
+          h('h2', { className: 'sherlock-panelTitle' }, t('suite.resultHead', { provider: payload.provider || 'result', target: payload.target || '' }))),
+        h('p', { className: 'sherlock-hint', role: 'status' }, t('suite.findings') + ': ' + findings.length + ' · ' + t('suite.errors') + ': ' + errors.length),
+        findings.length === 0
+          ? h('p', { className: 'sherlock-hint' }, t('suite.noFindings'))
+          : h('div', null, findings.map((finding, index) => h('div', { key: index, className: 'sherlock-finding' },
+            h('div', { className: 'sherlock-findingHead' },
+              h('span', { className: 'sherlock-badge' }, finding.confidence || 'low'),
+              h('span', { className: 'sherlock-findingSource' }, finding.source || 'source'),
+              h('span', { className: 'sherlock-findingClaim' }, finding.claim || '')),
+            finding.url ? h('a', { className: 'sherlock-url', href: finding.url, target: '_blank', rel: 'noreferrer noopener' }, finding.url) : null,
+            Array.isArray(finding.caveats) && finding.caveats.length > 0
+              ? h('p', { className: 'sherlock-hint', style: { margin: 0 } }, finding.caveats.join(' '))
+              : null))),
+        errors.length > 0
+          ? h('div', { className: 'sherlock-notice', role: 'alert' }, errors.map((error, index) => h('div', { key: index }, (error.source || 'error') + ': ' + (error.message || ''))))
+          : null,
+        checkText !== '' ? h('p', { className: 'sherlock-hint', style: { margin: '8px 0 0' } }, t('suite.checks') + ': ' + checkText) : null,
+        followups.length > 0
+          ? h('div', { style: { marginTop: '10px' } },
+            h('p', { className: 'sherlock-hint' }, t('suite.manualFollowups')),
+            h('div', { className: 'sherlock-row is-wrap' },
+              followups.map((item, index) => h('a', { key: index, className: 'sherlock-url', href: item.url, target: '_blank', rel: 'noreferrer noopener' }, item.name))))
+          : null,
+        payload.meta && payload.meta.external_upload === false
+          ? h('p', { className: 'sherlock-hint', style: { marginTop: '10px' } }, t('suite.externalUpload'))
+          : null)
+    }
+
+    function EmailPanel() {
+      const t = (...args) => (typeof translate === 'function' ? translate(...args) : String(args[0]))
+      const [address, setAddress] = useState('')
+      const [gravatar, setGravatar] = useState(true)
+      const [dns, setDns] = useState(true)
+      const [timeoutSec, setTimeoutSec] = useState('10')
+      const [result, setResult] = useState(null)
+      const [error, setError] = useState('')
+      const [loading, setLoading] = useState(false)
+
+      const submit = async (event) => {
+        event.preventDefault()
+        setError('')
+        setLoading(true)
+        try {
+          const payload = await api('/api/sherlock/suite/email', {
+            method: 'POST',
+            body: JSON.stringify({
+              address: address.trim(),
+              includeGravatar: gravatar,
+              includeDns: dns,
+              timeoutSec: Number(timeoutSec),
+            }),
+          })
+          setResult(payload.result)
+        } catch (submitError) {
+          setError(messageOf(submitError))
+        } finally {
+          setLoading(false)
+        }
+      }
+
+      return h('section', { className: 'sherlock-suite' },
+        h('div', { className: 'sherlock-suiteInner' },
+          h('div', null,
+            h('h2', { className: 'sherlock-suiteTitle' }, t('email.title')),
+            h('p', { className: 'sherlock-suiteSubtitle' }, t('email.subtitle'))),
+          h('form', { className: 'sherlock-panel sherlock-suiteForm', onSubmit: submit },
+            h('div', { className: 'sherlock-field' },
+              h('label', { className: 'sherlock-label', htmlFor: 'sherlock-email' }, t('email.address')),
+              h('input', {
+                id: 'sherlock-email',
+                className: 'sherlock-input',
+                type: 'email',
+                value: address,
+                placeholder: t('email.addressPlaceholder'),
+                onChange: (event) => setAddress(event.target.value),
+              })),
+            h('label', { className: 'sherlock-check', style: { marginTop: '8px' } },
+              h('input', { type: 'checkbox', checked: gravatar, onChange: (event) => setGravatar(event.target.checked) }),
+              h('span', null, t('email.gravatar'))),
+            h('label', { className: 'sherlock-check', style: { marginTop: '6px' } },
+              h('input', { type: 'checkbox', checked: dns, onChange: (event) => setDns(event.target.checked) }),
+              h('span', null, t('email.dns'))),
+            h('div', { className: 'sherlock-field' },
+              h('label', { className: 'sherlock-label', htmlFor: 'sherlock-email-timeout' }, t('suite.timeout')),
+              h('input', {
+                id: 'sherlock-email-timeout',
+                className: 'sherlock-input',
+                type: 'number',
+                min: 1,
+                max: 60,
+                value: timeoutSec,
+                onChange: (event) => setTimeoutSec(event.target.value),
+              })),
+            error !== '' ? h('div', { className: 'sherlock-formError', role: 'alert' }, error) : null,
+            h('div', { style: { marginTop: '12px' } },
+              h('button', {
+                type: 'submit',
+                className: 'sherlock-primary',
+                disabled: loading || address.trim() === '',
+              }, loading ? t('email.running') : t('email.run')))),
+          result !== null
+            ? h(SuiteResult, { result })
+            : h('section', { className: 'sherlock-panel' },
+              h('p', { className: 'sherlock-hint', style: { margin: '0 0 4px', fontWeight: 600 } }, t('suite.emptyTitle')),
+              h('p', { className: 'sherlock-hint', style: { margin: 0 } }, t('suite.emptyText')))))
+    }
+
+    function ImagePanel() {
+      const t = (...args) => (typeof translate === 'function' ? translate(...args) : String(args[0]))
+      const [imagePath, setImagePath] = useState('')
+      const [ocr, setOcr] = useState(true)
+      const [timeoutSec, setTimeoutSec] = useState('30')
+      const [result, setResult] = useState(null)
+      const [error, setError] = useState('')
+      const [loading, setLoading] = useState(false)
+
+      const submit = async (event) => {
+        event.preventDefault()
+        setError('')
+        setLoading(true)
+        try {
+          const payload = await api('/api/sherlock/suite/image', {
+            method: 'POST',
+            body: JSON.stringify({
+              path: imagePath.trim(),
+              ocr,
+              timeoutSec: Number(timeoutSec),
+            }),
+          })
+          setResult(payload.result)
+        } catch (submitError) {
+          setError(messageOf(submitError))
+        } finally {
+          setLoading(false)
+        }
+      }
+
+      return h('section', { className: 'sherlock-suite' },
+        h('div', { className: 'sherlock-suiteInner' },
+          h('div', null,
+            h('h2', { className: 'sherlock-suiteTitle' }, t('image.title')),
+            h('p', { className: 'sherlock-suiteSubtitle' }, t('image.subtitle'))),
+          h('form', { className: 'sherlock-panel sherlock-suiteForm', onSubmit: submit },
+            h('div', { className: 'sherlock-field' },
+              h('label', { className: 'sherlock-label', htmlFor: 'sherlock-image-path' }, t('image.path')),
+              h('input', {
+                id: 'sherlock-image-path',
+                className: 'sherlock-input',
+                type: 'text',
+                value: imagePath,
+                placeholder: t('image.pathPlaceholder'),
+                spellCheck: false,
+                onChange: (event) => setImagePath(event.target.value),
+              })),
+            h('label', { className: 'sherlock-check', style: { marginTop: '8px' } },
+              h('input', { type: 'checkbox', checked: ocr, onChange: (event) => setOcr(event.target.checked) }),
+              h('span', null, t('image.ocr'))),
+            h('div', { className: 'sherlock-field' },
+              h('label', { className: 'sherlock-label', htmlFor: 'sherlock-image-timeout' }, t('suite.timeout')),
+              h('input', {
+                id: 'sherlock-image-timeout',
+                className: 'sherlock-input',
+                type: 'number',
+                min: 1,
+                max: 300,
+                value: timeoutSec,
+                onChange: (event) => setTimeoutSec(event.target.value),
+              })),
+            error !== '' ? h('div', { className: 'sherlock-formError', role: 'alert' }, error) : null,
+            h('div', { style: { marginTop: '12px' } },
+              h('button', {
+                type: 'submit',
+                className: 'sherlock-primary',
+                disabled: loading || imagePath.trim() === '',
+              }, loading ? t('image.running') : t('image.run')))),
+          result !== null
+            ? h(SuiteResult, { result })
+            : h('section', { className: 'sherlock-panel' },
+              h('p', { className: 'sherlock-hint', style: { margin: '0 0 4px', fontWeight: 600 } }, t('suite.emptyTitle')),
+              h('p', { className: 'sherlock-hint', style: { margin: 0 } }, t('suite.emptyText')))))
+    }
+
     function Page() {
       const [status, setStatus] = useState(null)
       const [statusError, setStatusError] = useState('')
@@ -596,6 +881,7 @@ window.__ModuleLoader__.load({
 
       const [statusFilter, setStatusFilter] = useState('claimed')
       const [resultQuery, setResultQuery] = useState('')
+      const [activeTab, setActiveTab] = useState('username')
 
       /** Delegates to the function bound in apply; Page is outside apply's scope. */
       const t = (...args) => (typeof translate === 'function' ? translate(...args) : String(args[0]))
@@ -871,7 +1157,16 @@ window.__ModuleLoader__.load({
               ? h('span', { className: 'sherlock-pill is-warn' }, t('page.nsfwConfig'))
               : null,
             h('button', { type: 'button', className: 'sherlock-linkButton', onClick: refreshStatus }, t('page.refreshStatus')))),
-        h('div', { className: 'sherlock-body' },
+        h('nav', { className: 'sherlock-tabs', role: 'tablist', 'aria-label': t('page.title') },
+          ['username', 'email', 'image'].map((tab) => h('button', {
+            key: tab,
+            type: 'button',
+            role: 'tab',
+            'aria-selected': activeTab === tab ? 'true' : 'false',
+            className: 'sherlock-tab' + (activeTab === tab ? ' is-active' : ''),
+            onClick: () => setActiveTab(tab),
+          }, t('tab.' + tab)))),
+        h('div', { className: 'sherlock-body', style: activeTab === 'username' ? undefined : { display: 'none' } },
           h('aside', { className: 'sherlock-rail' },
             h('section', { className: 'sherlock-panel' },
               h('div', { className: 'sherlock-panelHead' },
@@ -1122,6 +1417,8 @@ window.__ModuleLoader__.load({
                               h('td', { className: 'sherlock-ceil' }, row.responseTimeSec === null || row.responseTimeSec === undefined ? '—' : row.responseTimeSec.toFixed(2) + 's'))
                           })))),
                 h('p', { className: 'sherlock-hint', style: { marginTop: '12px' } }, t('run.caveat')))),
+        activeTab === 'email' ? h(EmailPanel) : null,
+        activeTab === 'image' ? h(ImagePanel) : null,
         h('footer', { className: 'sherlock-footer' },
           status !== null && engine !== null && engine.ok
             ? t('footer', { version: engine.version || '', sites: String(pack && pack.siteCount ? pack.siteCount : 0) })

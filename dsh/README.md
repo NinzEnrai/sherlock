@@ -1,7 +1,12 @@
 # @dsh-local/sherlock
 
 A DeepSeek Harness Web bundle that wraps the official Sherlock username
-enumeration engine.
+enumeration engine and exposes the fork's safe email/image evidence providers.
+
+The sidebar **Sherlock** page has three tabs: **Username** (scan form,
+results, history, export), **Email** (safe public-source pivot), and
+**Image** (local-only evidence pack). Agent tools add `osint_email`,
+`osint_image`, and the experimental `osint_flight`.
 
 ## Layout
 

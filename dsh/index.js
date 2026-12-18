@@ -8,14 +8,19 @@
  *  - POST /api/sherlock/runs             start a run
  *  - GET  /api/sherlock/run?id=...       one run with results
  *  - POST /api/sherlock/run/cancel       cancel the active run
+ *  - POST /api/sherlock/suite/email      safe public-source email pivot
+ *  - POST /api/sherlock/suite/image      local-first image evidence pack
  *  - tools sherlock_scan and sherlock_run over the same SherlockService
  */
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { normalizeConfig } from './lib/config.js'
 import { loadSitePack } from './lib/site-pack.js'
 import { SherlockService } from './lib/service.js'
-import { SherlockError, parseLimit, validateRunId } from './lib/validate.js'
+import { SherlockError, asInteger, parseLimit, validateRunId } from './lib/validate.js'
 import { registerTools } from './lib/tools.js'
 import { registerSuiteTools } from './lib/suite-tools.js'
+import { runSuiteJson } from './lib/suite.js'
 
 export const name = 'sherlock'
 export const inject = ['connection', 'tools']
@@ -132,6 +137,48 @@ export function apply(ctx, rawConfig) {
     validateRunId(body.id)
     const run = await service.cancelRun(body.id)
     return json({ ok: true, run })
+  })
+
+  registerRoute('/api/sherlock/suite/email', ['POST'], async (request) => {
+    const body = await readJsonBody(request)
+    if (typeof body.address !== 'string' || body.address.trim() === '') {
+      throw new SherlockError('INVALID_INPUT', 'address is required.')
+    }
+    const timeoutSec = asInteger(body.timeoutSec, 'timeoutSec', { min: 1, max: 60, fallback: 10 })
+    const args = ['email', body.address.trim(), '--json', '--timeout', String(timeoutSec)]
+    if (body.includeGravatar === false) args.push('--no-gravatar')
+    if (body.includeDns === false) args.push('--no-dns')
+    const result = await runSuiteJson({
+      python: config.suitePython,
+      repo: config.suiteRepo,
+      args,
+      timeoutMs: Math.min(config.suiteTimeoutMs, timeoutSec * 1000 + 5000),
+    })
+    return json({ ok: true, result })
+  })
+
+  registerRoute('/api/sherlock/suite/image', ['POST'], async (request) => {
+    const body = await readJsonBody(request)
+    if (typeof body.path !== 'string' || body.path.trim() === '') {
+      throw new SherlockError('INVALID_INPUT', 'An image path is required.')
+    }
+    const file = body.path.trim()
+    if (!path.isAbsolute(file)) {
+      throw new SherlockError('INVALID_INPUT', 'Image path must be absolute.')
+    }
+    if (!existsSync(file)) {
+      throw new SherlockError('NOT_FOUND', 'Image file does not exist.', 404)
+    }
+    const timeoutSec = asInteger(body.timeoutSec, 'timeoutSec', { min: 1, max: 300, fallback: 30 })
+    const args = ['image', file, '--json', '--timeout', String(timeoutSec)]
+    if (body.ocr === false) args.push('--no-ocr')
+    const result = await runSuiteJson({
+      python: config.suitePython,
+      repo: config.suiteRepo,
+      args,
+      timeoutMs: Math.min(config.suiteTimeoutMs, timeoutSec * 1000 + 10000),
+    })
+    return json({ ok: true, result })
   })
 
   registerTools(ctx, service)

@@ -12,11 +12,14 @@ from osint_suite import __version__
 from osint_suite.providers import aviation as aviation_provider
 from osint_suite.providers import email as email_provider
 from osint_suite.providers import image as image_provider
+from osint_suite.store import save_run
 
 
-def _print_result(result, as_json: bool) -> None:
+def _print_result(result, as_json: bool, saved_path=None) -> None:
     if as_json:
         print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+        if saved_path is not None:
+            print(f"saved to {saved_path}", file=sys.stderr)
         return
     payload = result.to_dict()
     print(f"{payload['provider']} · {payload['target']}")
@@ -37,6 +40,8 @@ def _print_result(result, as_json: bool) -> None:
         print("manual follow-ups (no automatic upload):")
         for item in payload["meta"]["manual_followups"]:
             print(f"  - {item['name']}: {item['url']}")
+    if saved_path is not None:
+        print(f"saved to {saved_path}")
 
 
 def _run_username(argv: list[str]) -> int:
@@ -57,12 +62,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_email.add_argument("--no-dns", action="store_true")
     p_email.add_argument("--hibp-key-env", default="HIBP_API_KEY", help="Environment variable holding the HIBP API key.")
     p_email.add_argument("--timeout", type=float, default=10.0)
+    p_email.add_argument("--save", action="store_true", help="Save the JSON result under the case store.")
 
     p_image = sub.add_parser("image", help="Local-first image evidence pack (no automatic upload).")
     p_image.add_argument("path")
     p_image.add_argument("--json", action="store_true", dest="as_json")
     p_image.add_argument("--no-ocr", action="store_true")
     p_image.add_argument("--timeout", type=float, default=30.0)
+    p_image.add_argument("--save", action="store_true", help="Save the JSON result under the case store.")
 
     p_flight = sub.add_parser("flight", help="Experimental aircraft-overhead geometry solver (not a live tracker).")
     p_flight.add_argument("--observer", required=True, help="lat,lon,elevation_m (elevation metres MSL).")
@@ -74,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     angle_group.add_argument("--slant-distance-m", type=float, help="Line-of-sight distance to the aircraft in metres.")
     p_flight.add_argument("--bearing", type=float, required=True, help="Bearing from observer to aircraft, degrees clockwise from north.")
     p_flight.add_argument("--json", action="store_true", dest="as_json")
+    p_flight.add_argument("--save", action="store_true", help="Save the JSON result under the case store.")
 
     return parser
 
@@ -101,7 +109,8 @@ def main(argv: list[str] | None = None) -> int:
         except email_provider.EmailInputError as error:
             print(f"email: {error}", file=sys.stderr)
             return 2
-        _print_result(result, args.as_json)
+        saved_path = save_run(result) if args.save else None
+        _print_result(result, args.as_json, saved_path)
         return 0
     if args.command == "image":
         try:
@@ -109,7 +118,8 @@ def main(argv: list[str] | None = None) -> int:
         except image_provider.ImageInputError as error:
             print(f"image: {error}", file=sys.stderr)
             return 2
-        _print_result(result, args.as_json)
+        saved_path = save_run(result) if args.save else None
+        _print_result(result, args.as_json, saved_path)
         return 0
     if args.command == "flight":
         try:
@@ -129,7 +139,8 @@ def main(argv: list[str] | None = None) -> int:
         except (ValueError, aviation_provider.AviationInputError) as error:
             print(f"flight: {error}", file=sys.stderr)
             return 2
-        _print_result(result, args.as_json)
+        saved_path = save_run(result) if args.save else None
+        _print_result(result, args.as_json, saved_path)
         return 0
     parser.print_help()
     return 2

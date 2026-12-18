@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chmod, mkdtemp, rm } from 'node:fs/promises'
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -55,6 +55,8 @@ test('Host apply registers routes and tools; UI routes and tool share one servic
       '/api/sherlock/runs',
       '/api/sherlock/sites',
       '/api/sherlock/status',
+      '/api/sherlock/suite/email',
+      '/api/sherlock/suite/image',
     ])
     assert.deepEqual([...tools.keys()].sort(), ['osint_email', 'osint_flight', 'osint_image', 'sherlock_run', 'sherlock_scan'])
 
@@ -93,6 +95,30 @@ test('Host apply registers routes and tools; UI routes and tool share one servic
     const anyRows = await runTool.execute({ action: 'get', id: scanValue.runId, status: 'any' })
     assert.equal(anyRows.results.length, 3)
     assert.equal(anyRows.totalMatches, 3)
+
+    const emailRoute = routes.get('/api/sherlock/suite/email')
+    const emailResult = await jsonOf(await emailRoute.fetch(new Request('http://dsh.test/api/sherlock/suite/email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ address: 'alice@example.com', includeGravatar: false, includeDns: false }),
+    })))
+    assert.equal(emailResult.status, 200)
+    assert.equal(emailResult.body.ok, true)
+    assert.equal(emailResult.body.result.provider, 'email')
+    assert.equal(emailResult.body.result.target, 'a***@example.com')
+
+    const pngPath = path.join(dir, 'pixel.png')
+    await writeFile(pngPath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'))
+    const imageRoute = routes.get('/api/sherlock/suite/image')
+    const imageResult = await jsonOf(await imageRoute.fetch(new Request('http://dsh.test/api/sherlock/suite/image', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: pngPath, ocr: false }),
+    })))
+    assert.equal(imageResult.status, 200)
+    assert.equal(imageResult.body.ok, true)
+    assert.equal(imageResult.body.result.provider, 'image')
+    assert.equal(imageResult.body.result.meta.external_upload, false)
 
     const flightTool = tools.get('osint_flight')
     const flightValue = await flightTool.execute({

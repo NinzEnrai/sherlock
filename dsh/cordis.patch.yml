@@ -5,7 +5,7 @@
       name: '@dsh-local/sherlock'
       config:
         engineBin: /root/OSINT/sherlock-engine/venv/bin/sherlock
-        sitePack: /root/OSINT/sherlock-dsh/data/site-pack.json
+        sitePack: /root/OSINT/sherlock/dsh/data/site-pack.json
         runsDir: /root/OSINT/sherlock-runs
         proxy: null
         defaultTimeoutSec: 15
@@ -62,7 +62,7 @@
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:
               customSkillDirs:
-                - /root/OSINT/sherlock-dsh/skills
+                - /root/OSINT/sherlock/dsh/skills
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
           - id: tool-ask-user
