@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 from osint_suite import __version__
+from osint_suite.providers import aviation as aviation_provider
 from osint_suite.providers import email as email_provider
 from osint_suite.providers import image as image_provider
 
@@ -63,6 +64,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_image.add_argument("--no-ocr", action="store_true")
     p_image.add_argument("--timeout", type=float, default=30.0)
 
+    p_flight = sub.add_parser("flight", help="Experimental aircraft-overhead geometry solver (not a live tracker).")
+    p_flight.add_argument("--observer", required=True, help="lat,lon,elevation_m (elevation metres MSL).")
+    altitude_group = p_flight.add_mutually_exclusive_group(required=True)
+    altitude_group.add_argument("--altitude-m", type=float, help="Aircraft altitude in metres MSL.")
+    altitude_group.add_argument("--altitude-ft", type=float, help="Aircraft altitude in feet MSL.")
+    angle_group = p_flight.add_mutually_exclusive_group(required=True)
+    angle_group.add_argument("--elevation-angle", type=float, help="Observed elevation angle above horizon in degrees.")
+    angle_group.add_argument("--slant-distance-m", type=float, help="Line-of-sight distance to the aircraft in metres.")
+    p_flight.add_argument("--bearing", type=float, required=True, help="Bearing from observer to aircraft, degrees clockwise from north.")
+    p_flight.add_argument("--json", action="store_true", dest="as_json")
+
     return parser
 
 
@@ -96,6 +108,26 @@ def main(argv: list[str] | None = None) -> int:
             result = image_provider.run(args.path, ocr=not args.no_ocr, timeout=args.timeout)
         except image_provider.ImageInputError as error:
             print(f"image: {error}", file=sys.stderr)
+            return 2
+        _print_result(result, args.as_json)
+        return 0
+    if args.command == "flight":
+        try:
+            parts = [float(part.strip()) for part in args.observer.split(",")]
+            if len(parts) != 3:
+                raise ValueError("observer must be lat,lon,elevation_m")
+            altitude_m = args.altitude_m if args.altitude_m is not None else args.altitude_ft * 0.3048
+            result = aviation_provider.run(
+                parts[0],
+                parts[1],
+                parts[2],
+                altitude_m,
+                args.bearing,
+                elevation_angle_deg=args.elevation_angle,
+                slant_distance_m=args.slant_distance_m,
+            )
+        except (ValueError, aviation_provider.AviationInputError) as error:
+            print(f"flight: {error}", file=sys.stderr)
             return 2
         _print_result(result, args.as_json)
         return 0

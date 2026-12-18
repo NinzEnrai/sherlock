@@ -9,6 +9,7 @@ adds public-source providers without changing the username engine.
 # from the repository root, using an environment with Sherlock's deps
 python -m osint_suite email alice@example.com --json
 python -m osint_suite image ./photo.jpg --json
+python -m osint_suite flight --observer 0,0,0 --altitude-m 1000 --elevation-angle 45 --bearing 90 --json
 python -m osint_suite username --site GitHub octocat   # forwards to Sherlock
 ```
 
@@ -45,6 +46,21 @@ Local-first evidence pack:
 Forwards arguments to `python -m sherlock_project`, so the fork's new flags
 (`--output-json`, `--progress-json`, `--workers`, `--request-delay`) work with
 the same command.
+
+## `osint flight` (experimental spike)
+
+Geometry solver for an aircraft observed overhead:
+
+- observer is `lat,lon,elevation_m` (elevation above mean sea level);
+- supply exactly one of `--altitude-m` / `--altitude-ft` and exactly one of
+  `--elevation-angle` (degrees above horizon) / `--slant-distance-m`;
+- `--bearing` is degrees clockwise from north;
+- output is a **candidate ground point** with assumptions and a low-confidence
+  finding. It is not a live tracker.
+
+`osint_suite.providers.aviation.fetch_opensky_states(...)` is an optional
+bounding-box helper for OpenSky state vectors (caller must respect OpenSky's
+terms and rate limits); it is not wired into automatic tracking.
 
 ## Design rules
 
