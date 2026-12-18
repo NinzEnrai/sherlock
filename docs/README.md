@@ -61,8 +61,9 @@ Accounts found will be stored in an individual text file with the corresponding 
 
 ```console
 $ sherlock --help
-usage: sherlock [-h] [--version] [--verbose] [--folderoutput FOLDEROUTPUT] [--output OUTPUT] [--csv] [--xlsx] [--site SITE_NAME] [--proxy PROXY_URL] [--dump-response]
-                [--json JSON_FILE] [--timeout TIMEOUT] [--print-all] [--print-found] [--no-color] [--browse] [--local] [--nsfw] [--txt] [--ignore-exclusions]
+usage: sherlock [-h] [--version] [--verbose] [--folderoutput FOLDEROUTPUT] [--output OUTPUT] [--csv] [--xlsx] [--output-json] [--progress-json FILE]
+                [--site SITE_NAME] [--proxy PROXY_URL] [--dump-response] [--json JSON_FILE] [--timeout TIMEOUT] [--workers N] [--request-delay SECONDS]
+                [--print-all] [--print-found] [--no-color] [--browse] [--local] [--nsfw] [--txt] [--ignore-exclusions]
                 USERNAMES [USERNAMES ...]
 
 Sherlock: Find Usernames Across Social Networks (Version 0.16.0)
@@ -81,6 +82,8 @@ options:
                         If using single username, the output of the result will be saved to this file.
   --csv                 Create Comma-Separated Values (CSV) File.
   --xlsx                Create the standard file for the modern Microsoft Excel spreadsheet (xlsx).
+  --output-json         Create a structured JSON file per username (counts + results; --print-all includes non-claimed statuses).
+  --progress-json FILE  Append machine-readable JSON Lines progress events to FILE.
   --site SITE_NAME      Limit analysis to just the listed sites. Add multiple options to specify more than one site.
   --proxy PROXY_URL, -p PROXY_URL
                         Make requests over a proxy. e.g. socks5://127.0.0.1:1080
@@ -88,6 +91,9 @@ options:
   --json JSON_FILE, -j JSON_FILE
                         Load data from a JSON file or an online, valid, JSON file. Upstream PR numbers also accepted.
   --timeout TIMEOUT     Time (in seconds) to wait for response to requests (Default: 60)
+  --workers N           Maximum concurrent request workers (Default: 20).
+  --request-delay SECONDS
+                        Seconds to wait between dispatching requests (Default: 0).
   --print-all           Output sites where the username was not found.
   --print-found         Output sites where the username was found (also if exported as file).
   --no-color            Don't color terminal output

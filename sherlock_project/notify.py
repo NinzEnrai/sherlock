@@ -5,6 +5,8 @@ results of queries.
 """
 from sherlock_project.result import QueryStatus
 from colorama import Fore, Style
+import json
+import time
 import webbrowser
 
 # Global variable to count the number of results.
@@ -102,6 +104,76 @@ class QueryNotify:
         Nicely formatted string to get information about this object.
         """
         return str(self.result)
+
+
+class QueryNotifyJSONL(QueryNotify):
+    """Write machine-readable progress events as JSON Lines.
+
+    Each call appends one JSON object and flushes immediately so a supervising
+    process can tail the file while the scan is still running.
+    """
+
+    def __init__(self, path):
+        super().__init__()
+        self.path = path
+        self._file = open(path, "a", encoding="utf-8")
+        self._closed = False
+
+    def _emit(self, event, **fields):
+        if self._closed:
+            return
+        record = {"event": event, "ts": time.time(), **fields}
+        self._file.write(json.dumps(record, ensure_ascii=False) + "\n")
+        self._file.flush()
+
+    def run_start(self, usernames, site_count):
+        self._emit("run_start", usernames=list(usernames), site_count=site_count)
+
+    def start(self, message=None):
+        self._emit("user_start", username=message)
+
+    def update(self, result):
+        super().update(result)
+        self._emit(
+            "site_result",
+            username=result.username,
+            site=result.site_name,
+            url=result.site_url_user,
+            status=str(result.status),
+            query_time=result.query_time,
+            context=result.context,
+        )
+
+    def finish(self, message=None):
+        self._emit("run_complete")
+
+    def close(self):
+        if not self._closed:
+            self._closed = True
+            try:
+                self._file.close()
+            except OSError:
+                pass
+
+
+class QueryNotifyComposite(QueryNotify):
+    """Forward notifications to several notifier objects in order."""
+
+    def __init__(self, *notifiers):
+        super().__init__()
+        self.notifiers = notifiers
+
+    def start(self, message=None):
+        for notifier in self.notifiers:
+            notifier.start(message)
+
+    def update(self, result):
+        for notifier in self.notifiers:
+            notifier.update(result)
+
+    def finish(self, message=None):
+        for notifier in self.notifiers:
+            notifier.finish(message)
 
 
 class QueryNotifyPrint(QueryNotify):
