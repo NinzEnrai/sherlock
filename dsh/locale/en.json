@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Sherlock",
+    "description": "Run Sherlock username enumeration with a sidebar workspace, saved run history, export, and agent tools.",
+    "detail": "docs/DETAIL.md"
+  }
+}

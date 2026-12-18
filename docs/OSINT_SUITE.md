@@ -68,3 +68,12 @@ terms and rate limits); it is not wired into automatic tracking.
   `osint_suite.findings`.
 - No credentials, tokens, or API keys go into findings, logs, or reports.
 - Anything requiring an external upload or a paid API is opt-in and explicit.
+
+## DSH plugin
+
+The `dsh/` directory in this repository is the DeepSeek Harness bundle
+`@dsh-local/sherlock`: it installs the sidebar page for username scans and
+adds the agent tools `sherlock_scan`, `sherlock_run`, `osint_email`,
+`osint_image`, and `osint_flight`. It calls this repository's `osint_suite`
+CLI for the extra providers and the installed Sherlock binary for username
+scans.
