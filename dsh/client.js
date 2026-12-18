@@ -1286,7 +1286,7 @@ window.__ModuleLoader__.load({
                       onChange: (event) => setAuthorized(event.target.checked),
                     }),
                     h('span', null, t('form.consent')))),
-                busy
+                activeElsewhere
                   ? h('div', { className: 'sherlock-warnBox', style: { marginTop: '10px' } }, t('form.busy'))
                   : null,
                 formError !== '' ? h('div', { className: 'sherlock-formError', role: 'alert' }, formError) : null,
@@ -1416,13 +1416,13 @@ window.__ModuleLoader__.load({
                               h('td', { className: 'sherlock-ceil' }, row.httpStatus === null || row.httpStatus === undefined ? '—' : String(row.httpStatus)),
                               h('td', { className: 'sherlock-ceil' }, row.responseTimeSec === null || row.responseTimeSec === undefined ? '—' : row.responseTimeSec.toFixed(2) + 's'))
                           })))),
-                h('p', { className: 'sherlock-hint', style: { marginTop: '12px' } }, t('run.caveat')))),
+                h('p', { className: 'sherlock-hint', style: { marginTop: '12px' } }, t('run.caveat'))))),
         activeTab === 'email' ? h(EmailPanel) : null,
         activeTab === 'image' ? h(ImagePanel) : null,
         h('footer', { className: 'sherlock-footer' },
           status !== null && engine !== null && engine.ok
             ? t('footer', { version: engine.version || '', sites: String(pack && pack.siteCount ? pack.siteCount : 0) })
-            : t('page.subtitle'))))
+            : t('page.subtitle')))
     }
 
     return {

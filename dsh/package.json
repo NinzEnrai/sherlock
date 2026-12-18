@@ -6,13 +6,14 @@
   "description": "Run Sherlock username enumeration from a sidebar workspace, a shared Host service, and agent tools.",
   "license": "MIT",
   "exports": {
-    ".": "./index.js",
+    ".": "./host.js",
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
+    "host.js",
     "client.js",
     "cordis.patch.yml",
     "lib",
