@@ -19,13 +19,15 @@ except ImportError:
     sys.exit(1)
 
 import csv
+import json
 import signal
 import pandas as pd
 import os
 import re
 from argparse import ArgumentParser, RawDescriptionHelpFormatter
+from datetime import datetime, timezone
 from json import loads as json_loads
-from time import monotonic
+from time import monotonic, sleep
 from typing import Optional
 
 import requests
@@ -41,6 +43,8 @@ from sherlock_project.__init__ import (
 from sherlock_project.result import QueryStatus
 from sherlock_project.result import QueryResult
 from sherlock_project.notify import QueryNotify
+from sherlock_project.notify import QueryNotifyComposite
+from sherlock_project.notify import QueryNotifyJSONL
 from sherlock_project.notify import QueryNotifyPrint
 from sherlock_project.sites import SitesInformation
 from colorama import init
@@ -178,6 +182,8 @@ def sherlock(
     dump_response: bool = False,
     proxy: Optional[str] = None,
     timeout: int = 60,
+    workers: Optional[int] = None,
+    request_delay: float = 0.0,
 ) -> dict[str, dict[str, str | QueryResult]]:
     """Run Sherlock Analysis.
 
@@ -193,6 +199,10 @@ def sherlock(
     proxy                  -- String indicating the proxy URL
     timeout                -- Time in seconds to wait before timing out request.
                               Default is 60 seconds.
+    workers                -- Maximum concurrent request workers. Defaults to 20
+                              (or the number of sites when fewer than 20).
+    request_delay          -- Seconds to wait between dispatching requests.
+                              Zero (the default) dispatches immediately.
 
     Return Value:
     Dictionary containing results from report. Key of dictionary is the name
@@ -214,12 +224,11 @@ def sherlock(
     # Normal requests
     underlying_session = requests.session()
 
-    # Limit number of workers to 20.
-    # This is probably vastly overkill.
-    if len(site_data) >= 20:
-        max_workers = 20
+    # Limit number of workers to 20 by default, or the caller's cap.
+    if workers is None:
+        max_workers = 20 if len(site_data) >= 20 else len(site_data)
     else:
-        max_workers = len(site_data)
+        max_workers = max(1, min(int(workers), len(site_data)))
 
     # Create multi-threaded session for all requests.
     session = SherlockFuturesSession(
@@ -312,6 +321,9 @@ def sherlock(
                 # Allow whatever redirect that the site wants to do.
                 # The final result of the request will be what is available.
                 allow_redirects = True
+
+            if request_delay and request_delay > 0:
+                sleep(request_delay)
 
             # This future starts running the request in a new thread, doesn't block the main thread
             if proxy is not None:
@@ -531,6 +543,79 @@ def timeout_check(value):
     return float_value
 
 
+def positive_int_check(value):
+    """Validate a positive integer CLI value (for --workers)."""
+    try:
+        int_value = int(value)
+    except (TypeError, ValueError):
+        raise ArgumentTypeError(
+            f"Invalid integer value: {value}. Expected a positive integer."
+        )
+    if int_value <= 0 or str(int_value) != str(value).strip():
+        raise ArgumentTypeError(
+            f"Invalid integer value: {value}. Expected a positive integer."
+        )
+    return int_value
+
+
+def non_negative_float_check(value):
+    """Validate a non-negative number of seconds (for --request-delay)."""
+    try:
+        float_value = float(value)
+    except (TypeError, ValueError):
+        raise ArgumentTypeError(
+            f"Invalid delay value: {value}. Expected a non-negative number."
+        )
+    if float_value < 0:
+        raise ArgumentTypeError(
+            f"Invalid delay value: {value}. Expected a non-negative number."
+        )
+    return float_value
+
+
+def build_json_report(username, results, include_all=True):
+    """Build a stable machine-readable report for one username.
+
+    `counts` always covers every queried site (including non-claimed rows);
+    `results` is filtered to claimed rows only when include_all is False.
+    """
+    counts = {
+        "claimed": 0,
+        "available": 0,
+        "unknown": 0,
+        "waf": 0,
+        "illegal": 0,
+    }
+    rows = []
+    for site, data in results.items():
+        status_obj = data.get("status")
+        status_label = str(getattr(status_obj, "status", status_obj))
+        key = status_label.lower()
+        counts[key] = counts.get(key, 0) + 1
+        if not include_all and key != "claimed":
+            continue
+        rows.append(
+            {
+                "username": username,
+                "site": site,
+                "url_main": data.get("url_main"),
+                "url": data.get("url_user"),
+                "status": status_label,
+                "http_status": data.get("http_status"),
+                "response_time_s": getattr(status_obj, "query_time", None),
+                "context": getattr(status_obj, "context", None),
+            }
+        )
+    return {
+        "username": username,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "engine_version": __version__,
+        "site_count": len(results),
+        "counts": counts,
+        "results": rows,
+    }
+
+
 def handler(signal_received, frame):
     """Exit gracefully without throwing errors
 
@@ -587,6 +672,20 @@ def main():
         help="Create the standard file for the modern Microsoft Excel spreadsheet (xlsx).",
     )
     parser.add_argument(
+        "--output-json",
+        action="store_true",
+        dest="output_json",
+        default=False,
+        help="Create a structured JSON file per username (includes counts and all statuses when used with --print-all).",
+    )
+    parser.add_argument(
+        "--progress-json",
+        metavar="FILE",
+        dest="progress_json",
+        default=None,
+        help="Append machine-readable JSON Lines progress events to FILE.",
+    )
+    parser.add_argument(
         "--site",
         action="append",
         metavar="SITE_NAME",
@@ -626,6 +725,24 @@ def main():
         type=timeout_check,
         default=60,
         help="Time (in seconds) to wait for response to requests (Default: 60)",
+    )
+    parser.add_argument(
+        "--workers",
+        action="store",
+        metavar="N",
+        dest="workers",
+        type=positive_int_check,
+        default=None,
+        help="Maximum concurrent request workers (default: 20).",
+    )
+    parser.add_argument(
+        "--request-delay",
+        action="store",
+        metavar="SECONDS",
+        dest="request_delay",
+        type=non_negative_float_check,
+        default=0.0,
+        help="Seconds to wait between dispatching requests (default: 0).",
     )
     parser.add_argument(
         "--print-all",
@@ -801,11 +918,6 @@ def main():
         if not site_data:
             sys.exit(1)
 
-    # Create notify object for query results.
-    query_notify = QueryNotifyPrint(
-        result=None, verbose=args.verbose, print_all=args.print_all, browse=args.browse
-    )
-
     # Run report on all specified users.
     all_usernames = []
     for username in args.username:
@@ -814,6 +926,17 @@ def main():
                 all_usernames.append(name)
         else:
             all_usernames.append(username)
+
+    # Create notify object(s) for query results.
+    query_notify = QueryNotifyPrint(
+        result=None, verbose=args.verbose, print_all=args.print_all, browse=args.browse
+    )
+    progress_notify = None
+    if args.progress_json:
+        progress_notify = QueryNotifyJSONL(args.progress_json)
+        progress_notify.run_start(all_usernames, len(site_data))
+        query_notify = QueryNotifyComposite(query_notify, progress_notify)
+
     for username in all_usernames:
         results = sherlock(
             username,
@@ -822,6 +945,8 @@ def main():
             dump_response=args.dump_response,
             proxy=args.proxy,
             timeout=args.timeout,
+            workers=args.workers,
+            request_delay=args.request_delay,
         )
 
         if args.output:
@@ -887,6 +1012,23 @@ def main():
                             response_time_s,
                         ]
                     )
+        if args.output_json:
+            if args.output:
+                json_file = args.output
+            elif args.folderoutput:
+                os.makedirs(args.folderoutput, exist_ok=True)
+                json_file = os.path.join(args.folderoutput, f"{username}.json")
+            else:
+                json_file = f"{username}.json"
+            report = build_json_report(
+                username,
+                results,
+                include_all=bool(args.print_all or not args.print_found),
+            )
+            with open(json_file, "w", encoding="utf-8") as json_handle:
+                json.dump(report, json_handle, indent=2, ensure_ascii=False)
+                json_handle.write("\n")
+
         if args.xlsx:
             usernames = []
             names = []
@@ -930,6 +1072,8 @@ def main():
 
         print()
     query_notify.finish()
+    if progress_notify is not None:
+        progress_notify.close()
 
 
 if __name__ == "__main__":

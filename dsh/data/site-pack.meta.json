@@ -1,0 +1,13 @@
+{
+  "engineVersion": "0.16.2",
+  "sourceRepo": "https://github.com/sherlock-project/sherlock",
+  "sourceDataSha256": "3fdfc6694c5cd99798881215554b09e617c6d5284a6219fae309882566a9fb30",
+  "exclusionsSha256": "4212d04e598912dff475547798d27efc1a7cbed6a26635d080a829c0fb1ddc56",
+  "exclusionsCount": 46,
+  "excludedPresent": 46,
+  "generatedAt": "2026-12-18T18:58:14.317602+00:00",
+  "rawSiteCount": 481,
+  "siteCount": 435,
+  "nsfwCount": 16,
+  "sha256": "948cd57e364dab9c99eed59ea4b0d1d74d22e92fba254c52504f2b2d7caeffe8"
+}
